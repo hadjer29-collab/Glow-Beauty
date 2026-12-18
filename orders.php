@@ -1,46 +1,100 @@
 <?php
-// GLOW BEAUTY - Student 3: Customer Orders
-
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
+// GLOW BEAUTY - Student 3: Admin Orders
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/../config/database.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     die("Database connection error.");
 }
 
-if (empty($_SESSION['user_id'])) {
-    header("Location: login.php");
+// Only admin can access this page
+if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
+    header("Location: ../login.php");
     exit;
 }
 
-$user_id = (int)$_SESSION['user_id'];
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
-function gb_orders_escape($value) {
+$message = '';
+
+function gb_admin_orders_escape($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
-// Get customer orders
-$stmt = $conn->prepare(
-    "SELECT id, total_price, status, created_at
+$allowed_statuses = [
+    'Pending',
+    'Processing',
+    'Shipped',
+    'Delivered',
+    'Cancelled'
+];
+
+// Update order status
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    $token = $_POST['csrf_token'] ?? '';
+
+    if (!hash_equals($_SESSION['csrf_token'], $token)) {
+        die("Invalid security token.");
+    }
+
+    $order_id = filter_input(
+        INPUT_POST,
+        'order_id',
+        FILTER_VALIDATE_INT
+    );
+
+    $status = $_POST['status'] ?? '';
+
+    if (!$order_id || $order_id < 1) {
+        $message = "Invalid order number.";
+    } elseif (!in_array($status, $allowed_statuses, true)) {
+        $message = "Invalid order status.";
+    } else {
+
+        $stmt = $conn->prepare(
+            "UPDATE orders
+             SET status = ?
+             WHERE id = ?"
+        );
+
+        $stmt->bind_param("si", $status, $order_id);
+
+        if ($stmt->execute()) {
+            $message = "Order status updated successfully.";
+        } else {
+            $message = "Could not update order status.";
+        }
+
+        $stmt->close();
+    }
+}
+
+// Get all orders and customer information
+$result = $conn->query(
+    "SELECT orders.id,
+            orders.user_id,
+            orders.total_price,
+            orders.status,
+            orders.created_at,
+            users.name,
+            users.email
      FROM orders
-     WHERE user_id = ?
-     ORDER BY created_at DESC"
+     INNER JOIN users ON users.id = orders.user_id
+     ORDER BY orders.created_at DESC"
 );
 
-$stmt->bind_param("i", $user_id);
-$stmt->execute();
+if (!$result) {
+    die("Could not load orders. Check your database tables.");
+}
 
-$result = $stmt->get_result();
 $orders = $result->fetch_all(MYSQLI_ASSOC);
-
-$stmt->close();
 ?>
 
 <!DOCTYPE html>
@@ -48,7 +102,7 @@ $stmt->close();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Orders - Glow Beauty</title>
+    <title>Manage Orders - Glow Beauty</title>
 
     <style>
         body {
@@ -59,7 +113,7 @@ $stmt->close();
         }
 
         .container {
-            max-width: 900px;
+            max-width: 1100px;
             margin: auto;
         }
 
@@ -68,11 +122,11 @@ $stmt->close();
             color: #c45b83;
         }
 
-        .success {
-            background: #e8f5e9;
-            padding: 13px;
+        .message {
+            background: #fce4ec;
+            padding: 12px;
             border-radius: 6px;
-            margin-bottom: 20px;
+            margin-bottom: 15px;
         }
 
         .order {
@@ -82,43 +136,20 @@ $stmt->close();
             border-radius: 10px;
         }
 
-        .items {
-            list-style: none;
-            padding: 0;
+        select, button {
+            padding: 9px;
+            border-radius: 5px;
         }
 
-        .items li {
-            padding: 9px 0;
-            border-bottom: 1px solid #eee;
-            display: flex;
-            justify-content: space-between;
-            gap: 12px;
-        }
-
-        .status {
-            color: #c45b83;
-            font-weight: bold;
-        }
-
-        .total {
-            text-align: right;
-            font-weight: bold;
-        }
-
-        a {
-            display: inline-block;
+        button {
             background: #c45b83;
             color: white;
-            padding: 10px 15px;
-            border-radius: 6px;
-            text-decoration: none;
+            border: none;
+            cursor: pointer;
         }
 
-        .empty {
-            background: white;
-            padding: 25px;
-            text-align: center;
-            border-radius: 10px;
+        .item-list {
+            padding-left: 20px;
         }
     </style>
 </head>
@@ -127,23 +158,17 @@ $stmt->close();
 
 <div class="container">
 
-    <h1>My Orders</h1>
+    <h1>Manage Customer Orders</h1>
 
-    <?php if (isset($_GET['success']) && $_GET['success'] == '1'): ?>
-        <div class="success">
-            Your order has been placed successfully.
-            <?php if (isset($_GET['order_id'])): ?>
-                Order number: #<?= (int)$_GET['order_id'] ?>
-            <?php endif; ?>
+    <?php if ($message !== ''): ?>
+        <div class="message">
+            <?= gb_admin_orders_escape($message) ?>
         </div>
     <?php endif; ?>
 
     <?php if (empty($orders)): ?>
 
-        <div class="empty">
-            <p>You have not placed any orders yet.</p>
-            <a href="products.php">Browse Products</a>
-        </div>
+        <p>No orders found.</p>
 
     <?php else: ?>
 
@@ -154,26 +179,41 @@ $stmt->close();
                 <h2>Order #<?= (int)$order['id'] ?></h2>
 
                 <p>
-                    Date:
-                    <?= gb_orders_escape($order['created_at']) ?>
+                    Customer:
+                    <?= gb_admin_orders_escape($order['name']) ?>
                 </p>
 
                 <p>
-                    Status:
-                    <span class="status">
-                        <?= gb_orders_escape($order['status']) ?>
-                    </span>
+                    Email:
+                    <?= gb_admin_orders_escape($order['email']) ?>
+                </p>
+                <p>
+                    Date:
+                    <?= gb_admin_orders_escape($order['created_at']) ?>
                 </p>
 
-                <h3>Products</h3>
+                <p>
+                    Total:
+                    <?= number_format((float)$order['total_price'], 2) ?>
+                </p>
 
-                <ul class="items">
+                <p>
+                    Current status:
+                    <strong>
+                        <?= gb_admin_orders_escape($order['status']) ?>
+                    </strong>
+                </p>
+
+                <h3>Ordered Products</h3>
+
+                <ul class="item-list">
 
                     <?php
                     $order_id = (int)$order['id'];
 
                     $items_stmt = $conn->prepare(
-                        "SELECT products.name,order_items.quantity,
+                        "SELECT products.name,
+                                order_items.quantity,
                                 order_items.price
                          FROM order_items
                          INNER JOIN products
@@ -193,35 +233,56 @@ $stmt->close();
                     <?php foreach ($items as $item): ?>
 
                         <li>
-                            <span>
-                                <?= gb_orders_escape($item['name']) ?>
-                                × <?= (int)$item['quantity'] ?>
-                            </span>
-
-                            <span>
-                                <?= number_format(
-                                    (float)$item['price'] * (int)$item['quantity'],
-                                    2
-                                ) ?>
-                            </span>
+                            <?= gb_admin_orders_escape($item['name']) ?>
+                            — Quantity: <?= (int)$item['quantity'] ?>
+                            — Price:
+                            <?= number_format((float)$item['price'], 2) ?>
                         </li>
 
                     <?php endforeach; ?>
 
                 </ul>
 
-                <p class="total">
-                    Total:
-                    <?= number_format((float)$order['total_price'], 2) ?>
-                </p>
+                <form method="POST" action="orders.php">
+
+                    <input type="hidden" name="csrf_token"
+                           value="<?= gb_admin_orders_escape($_SESSION['csrf_token']) ?>">
+
+                    <input type="hidden" name="order_id"
+                           value="<?= (int)$order['id'] ?>">
+
+                    <label for="status-<?= (int)$order['id'] ?>">
+                        Change status:
+                    </label>
+
+                    <select
+                        name="status"
+                        id="status-<?= (int)$order['id'] ?>"
+                        required
+                    >
+
+                        <?php foreach ($allowed_statuses as $status): ?>
+
+                            <option
+                                value="<?= gb_admin_orders_escape($status) ?>"
+                                <?= $order['status'] === $status ? 'selected' : '' ?>
+                            >
+                                <?= gb_admin_orders_escape($status) ?>
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+
+                    <button type="submit">Update Status</button>
+
+                </form>
 
             </section>
 
         <?php endforeach; ?>
 
     <?php endif; ?>
-
-    <a href="products.php">Continue Shopping</a>
 
 </div>
 
