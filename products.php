@@ -1,92 +1,140 @@
-<?php
-include 'db.php';
+/* PRODUCTS HERO */
 
-$sql = "SELECT * FROM products";
-$result = $conn->query($sql);
-?>
+.products-hero {
+    background: #E8AFC0;
+    text-align: center;
+    padding: 60px 20px;
+}
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Our Products - Glow Beauty</title>
+.products-hero h1 {
+    color: white;
+    font-size: 38px;
+}
 
-    <style>
-        body {
-            background-color: #F8DDE5;
-            font-family: Arial;
-            text-align: center;
-        }
+.products-hero p {
+    color: white;
+    font-size: 18px;
+}
 
-        h1 {
-            color: #9B526B;
-            margin-top: 30px;
-        }
 
-        .container {
-            display: flex;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 20px;
-            padding: 30px;
-        }
+/* PRODUCTS SECTION */
 
-        .product {
-            background: white;
-            width: 220px;
-            padding: 20px;
-            border-radius: 15px;
-        }
+.products-section {
+    padding: 50px 8%;
+    text-align: center;
+    background: #fff9fb;
+}
 
-        .product img {
-            width: 150px;
-            height: 150px;
-            object-fit: cover;
-        }
+.products-section h2 {
+    color: #d47796;
+    font-size: 32px;
+}
 
-        .price {
-            color: #D16B91;
-            font-weight: bold;
-        }
-    </style>
-</head>
+.section-description {
+    color: #777;
+    margin-bottom: 35px;
+}
 
-<body>
 
-<h1>Our Beauty Products</h1>
+/* PRODUCTS CONTAINER */
 
-<div class="container">
+.products-container {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 25px;
+}
 
-<?php
-if ($result->num_rows > 0) {
 
-    while ($row = $result->fetch_assoc()) {
-?>
+/* PRODUCT CARD */
 
-    <div class="product">
+.product-card {
+    background: white;
+    border-radius: 15px;
+    overflow: hidden;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+    transition: 0.3s;
+}
 
-        
-        <h3><?php echo htmlspecialchars($row['name']); ?></h3>
+.product-card:hover {
+    transform: translateY(-7px);
+}
 
-        <p><?php echo htmlspecialchars($row['description']); ?></p>
 
-        <p class="price">
-            <?php echo htmlspecialchars($row['price']); ?> DA
-        </p>
+/* PRODUCT IMAGE */
 
-        <p>Stock: <?php echo htmlspecialchars($row['stock']); ?></p>
+.product-card img {
+    width: 100%;
+    height: 220px;
+    object-fit: cover;
+}
 
-    </div>
 
-<?php
+/* PRODUCT INFORMATION */
+
+.product-info {
+    padding: 18px;
+}
+
+.category {
+    color: #d47796;
+    font-size: 13px;
+}
+
+.product-info h3 {
+    color: #333;
+    margin: 12px 0;
+}
+
+.product-info p {
+    color: #777;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+
+/* PRICE AND BUTTON */
+
+.product-bottom {
+    margin-top: 20px;
+}
+
+.price {
+    display: block;
+    color: #d47796;
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 15px;
+}
+
+.product-bottom button {
+    background: #E8AFC0;
+    color: white;
+    border: none;
+    padding: 11px 20px;
+    border-radius: 25px;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.product-bottom button:hover {
+    background: #d47796;
+}
+
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 900px) {
+
+    .products-container {
+        grid-template-columns: repeat(2, 1fr);
     }
 
-} else {
-    echo "No products available.";
 }
-?>
 
-</div>
+@media (max-width: 500px) {
 
-</body>
-</html>
+    .products-container {
+        grid-template-columns: 1fr;
+    }
+
+}
